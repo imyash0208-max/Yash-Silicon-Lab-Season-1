@@ -1,0 +1,82 @@
+------------------------------------------------------------------------ SEASON 1 - EPISODE 1 ----------------------------------------------------------------------
+
+------------------------------------- VERILOG DESIGN -----------------------------------------
+MODULE :-
+`timescale 1ns/1ps
+// Episode 1: D-latch vs rising-edge D flip-flop
+module latch_vs_dff (
+ input wire clk,
+ input wire d,
+ output reg q_latch,
+ output reg q_ff
+);
+ // D-LATCH: transparent while clk = 1 (no else branch -> memory -> latch)
+ always @(*) begin
+ if (clk)
+ q_latch <= d;
+ end
+ // D FLIP-FLOP: samples d ONLY at the rising edge of clk
+ always @(posedge clk) begin
+ q_ff <= d;
+ end
+endmodule
+TEST BENCH:-
+`timescale 1ns/1ps
+module latch_vs_dff_tb;
+ reg clk = 0;
+ reg d = 0;
+ wire q_latch, q_ff;
+ latch_vs_dff dut (.clk(clk), .d(d), .q_latch(q_latch), .q_ff(q_ff));
+ initial begin
+ $dumpfile("ep1.vcd");
+ $dumpvars(0, latch_vs_dff_tb);
+ #10 clk = 1; // t=10 rising edge #1 (d=0)
+ #10 d = 1; // t=20 D rises while clk is HIGH -> latch follows, FF ignores
+ #20 d = 0; // t=40 D falls while clk is HIGH -> latch follows again
+ #10 clk = 0; // t=50 clk low: both hold
+ #10 d = 1; // t=60 D changes while clk LOW -> nobody reacts
+ #10 clk = 1; // t=70 rising edge #2 (d=1) -> both capture 1
+ #20 d = 0; // t=90 D falls while clk HIGH -> latch follows, FF holds 1
+ #10 clk = 0; // t=100
+ #10 $finish;
+ end
+endmodule
+
+
+bad_vs_good.v
+// BAD: no else -> output must remember -> tool builds a latch
+always @(*) if (sel) y = a;
+// GOOD: every path gives y a value (default first)
+always @(*) begin
+ y = 1'b0;
+ if (sel) y = a;
+end
+---------------------------------------------------------------- Arduino UNO R3 code -------------------------------------------------------------------------- 
+ep1_bench.ino  
+// Episode 1 bench: D-latch vs rising-edge D flip-flop on an Arduino Uno R3
+// Wiring: BTN_D -> D2 and GND, BTN_CLK -> D3 and GND, LED_LATCH -> 220R -> D8, LED_FF -> 220R -> D9
+const uint8_t PIN_D = 2, PIN_CLK = 3, LED_LATCH = 8, LED_FF = 9;
+bool q_latch = false, q_ff = false, prev_clk = false;
+void setup() {
+ pinMode(PIN_D, INPUT_PULLUP); // internal pull-up: released = HIGH, pressed = LOW
+ pinMode(PIN_CLK, INPUT_PULLUP);
+ pinMode(LED_LATCH, OUTPUT);
+ pinMode(LED_FF, OUTPUT);
+ Serial.begin(115200);
+}
+void loop() {
+ bool d = !digitalRead(PIN_D); // flip so that pressed = 1
+ bool clk = !digitalRead(PIN_CLK);
+ if (clk) q_latch = d; // LATCH: follows D the whole time clk = 1
+ if (clk && !prev_clk) q_ff = d; // FLIP-FLOP: copies D only at the 0->1 moment
+ prev_clk = clk;
+ digitalWrite(LED_LATCH, q_latch);
+ digitalWrite(LED_FF, q_ff);
+ // Serial Plotter format label:value (the +6/+4/+2 offsets stack the 4 traces)
+ Serial.print("CLK:"); Serial.print(clk + 6); Serial.print(',');
+ Serial.print("D:"); Serial.print(d + 4); Serial.print(',');
+ Serial.print("Q_latch:"); Serial.print(q_latch + 2); Serial.print(',');
+ Serial.print("Q_ff:"); Serial.println(q_ff);
+ delay(15); // ~15 ms poll: also acts as a crude debounce for the push buttons
+}
+

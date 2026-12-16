@@ -22,11 +22,11 @@ Every topic in this repository follows a 4-step engineering workflow:
 
 | Ep | Topic | Core Concepts | Folder | Video |
 |:---:|---|---|---|:---:|
-| **01** | **D Latch vs D Flip-Flop** | Level-sensitive vs edge-triggered, `LDCE` vs `FDRE`, accidental latch inference | [`ep01-d-latch-vs-d-flip-flop`](./season-1-digital-electronics/ep01-d-latch-vs-d-flip-flop) | *Coming Soon* |
-| **02** | **Mealy vs Moore (101 Detector)** | Overlapping FSMs, output latency (1 clock diff), input glitch pass-through | [`ep02-mealy-vs-moore`](./season-1-digital-electronics/ep02-mealy-vs-moore) | *Coming Soon* |
-| **03** | **Shift Registers & SPI** | SIPO & PISO RTL, `74HC595` bit-banging vs hardware SPI, `CPOL`/`CPHA` | [`ep03-shift-registers-spi`](./season-1-digital-electronics/ep03-shift-registers-spi) | *Coming Soon* |
-| **04** | **Gray Code & Input Thresholds** | Single-bit transitions, async FIFO pointers, $V_{IL}$ / $V_{IH}$ hysteresis, floating pins | [`ep04-gray-code-thresholds`](./season-1-digital-electronics/ep04-gray-code-thresholds) | *Coming Soon* |
-| **05** | **Control FSM + Mini Datapath** | Control path vs datapath, 4-bit accumulator overflow, wrap-around vs saturation | [`ep05-control-fsm-datapath`](./season-1-digital-electronics/ep05-control-fsm-datapath) | *Coming Soon* |
+| **01** | **D Latch vs D Flip-Flop** | Level-sensitive vs edge-triggered, `LDCE` vs `FDRE`, accidental latch inference | [`Episode 1 ( S1 )`](./Episode%201%20(%20S1%20)) | *Coming Soon* |
+| **02** | **Mealy vs Moore (101 Detector)** | Overlapping FSMs, output latency (1 clock diff), input glitch pass-through | [`Episode 2 ( S1 )`](./Episode%202%20(%20S1%20)) | *Coming Soon* |
+| **03** | **Gray Code & Input Thresholds** | Single-bit transitions, async FIFO pointers, $V_{IL}$ / $V_{IH}$ hysteresis, floating pins | [`Episode 3 ( S1 )`](./Episode%203%20(%20S1%20)) | *Coming Soon* |
+| **04** | **Control FSM + Mini Datapath** | Control path vs datapath, 4-bit accumulator overflow, wrap-around vs saturation | `Episode 4 ( S1 )` *(Upcoming)* | *Coming Soon* |
+| **05** | **Upcoming Episode** | *Topic to be announced* | `Episode 5 ( S1 )` *(Upcoming)* | *Coming Soon* |
 
 ---
 
@@ -40,9 +40,8 @@ Every topic in this repository follows a 4-step engineering workflow:
 ### Hardware Bill of Materials (BOM)
 * Arduino Uno R3 (ATmega328P) + USB Cable
 * Breadboard & Jumper Wires
-* `74HC595` 8-Bit Shift Register IC
 * `10kΩ` Potentiometer & `0.1µF` Decoupling Capacitor
-* Tactile Pushbuttons, LEDs (Red, Green, Orange, Purple), and `220Ω` Resistors
+* Tactile Pushbuttons, LEDs (Red, Yellow, Green), and `220Ω` Resistors
 
 ---
 
@@ -52,11 +51,12 @@ Make sure `iverilog` and `gtkwave` are installed and added to your system PATH, 
 
 ```bash
 # Example for Episode 1
-cd season-1-digital-electronics/ep01-d-latch-vs-d-flip-flop
+cd "Episode 1 ( S1 )"
 iverilog -o sim.vvp latch_vs_dff.v latch_vs_dff_tb.v
 vvp sim.vvp
 gtkwave dump.vcd
 ```
+
 
 ---
 

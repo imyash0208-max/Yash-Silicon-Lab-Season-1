@@ -1,0 +1,78 @@
+----------------------------------------------------------------------SEASON 1 - EPISDOE 1------------------------------------------------------------------------------
+GRAY CODE THE ONE LINE FORMULA - 
+`timescale 1ns/1ps
+// Episode 4: binary -> Gray code, and how many bits flip per count
+module bin2gray (input wire [2:0] b, output wire [2:0] g);
+ assign g = b ^ (b >> 1); // g2 = b2 ; g1 = b2^b1 ; g0 = b1^b0 -> only 2 XOR gates
+endmodule
+module gray_tb;
+ reg [2:0] bin = 0;
+ wire [2:0] gray;
+ reg [2:0] prev_bin, prev_gray;
+ integer flips_bin, flips_gray, tot_bin, tot_gray, i;
+ bin2gray dut (.b(bin), .g(gray));
+ function integer ones3(input [2:0] v);
+ ones3 = v[0] + v[1] + v[2];
+ endfunction
+ initial begin
+ $dumpfile("ep4.vcd");
+ $dumpvars(0, gray_tb);
+ tot_bin = 0; tot_gray = 0;
+ #5 prev_bin = bin; prev_gray = gray;
+ $display(" bin gray flips_bin flips_gray");
+ for (i = 1; i < 8; i = i + 1) begin
+ #10 bin = i;
+ #1 flips_bin = ones3(bin ^ prev_bin);
+ flips_gray = ones3(gray ^ prev_gray);
+ tot_bin = tot_bin + flips_bin; tot_gray = tot_gray + flips_gray;
+ $display(" %b %b %0d %0d", bin, gray, flips_bin, flips_gray);
+ prev_bin = bin; prev_gray = gray;
+ end
+ $display("TOTAL flips 000->111: binary=%0d gray=%0d", tot_bin, tot_gray);
+ #10 $finish;
+ end
+endmodule
+
+------------------------------------------------------COMMANDS AND VIVADO CHECK -------------------------------------------------------
+iverilog -o ep4.vvp gray_tb.v
+vvp ep4.vvp # prints the table above
+gtkwave ep4.vcd
+
+------------------------------------------------------ARDUINO UNO R3 BENCH SKETCH -----------------------------------------------------
+// Episode 4 bench: pot wiper -> A0 (measure mV) AND D2 (digital input). 3 LEDs show Gray code.
+const uint8_t POT = A0, DIN = 2, G0 = 8, G1 = 9, G2 = 10;
+const long VCC_MV = 5000; // measure your real 5V pin with a multimeter and edit this number
+int lastD;
+void printBits3(uint8_t v) { for (int8_t i = 2; i >= 0; i--) Serial.print((v >> i) & 1); }
+void setup() {
+ pinMode(DIN, INPUT);
+ pinMode(G0, OUTPUT); pinMode(G1, OUTPUT); pinMode(G2, OUTPUT);
+ Serial.begin(115200);
+ lastD = digitalRead(DIN);
+ Serial.println(F("Turn the pot slowly up and down. Trip points print automatically."));
+}
+void loop() {
+ int raw = analogRead(POT); // 0..1023
+ long mv = raw * VCC_MV / 1023L;
+ int d = digitalRead(DIN);
+ if (d != lastD) { // the digital input just changed its mind
+ Serial.print(d ? F("RISING edge seen at ") : F("FALLING edge seen at "));
+ Serial.print(mv); Serial.println(F(" mV"));
+ lastD = d;
+ }
+ uint8_t level = raw >> 7; // 0..7 (3-bit "binary" value)
+ uint8_t gray = level ^ (level >> 1); // same formula as the Verilog
+ digitalWrite(G0, gray & 1);
+ digitalWrite(G1, (gray >> 1) & 1);
+ digitalWrite(G2, (gray >> 2) & 1);
+ static unsigned long t0 = 0;
+ if (millis() - t0 > 200) {
+ t0 = millis();
+ Serial.print(F("mV=")); Serial.print(mv);
+ Serial.print(F(" D2=")); Serial.print(d);
+ Serial.print(F(" bin=")); printBits3(level);
+ Serial.print(F(" gray=")); printBits3(gray);
+ Serial.println();
+ }
+ delay(2);
+}

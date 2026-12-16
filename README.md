@@ -1,5 +1,5 @@
 # Yash-Silicon-Lab-Season-1
-# YT Silicon Lab 🔌⚡
+# Yash Silicon Lab 🔌⚡
 
 **Digital Electronics on Real Hardware** — Turning core ECE digital design concepts into executable experiments using **Verilog (Icarus + GTKWave)**, **Xilinx Vivado**, and an **Arduino Uno R3**.
 

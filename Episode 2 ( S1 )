@@ -1,0 +1,117 @@
+------------------------------------------------------------SEASON 1 - EPISDOE 2 --------------------------------------------------------------------------------
+------------------------------------------------------------VERILOG DESIGN --------------------------------------------------------------------------------------
+MODULE -
+`timescale 1ns/1ps
+// Episode 2: overlapping "101" detector, Mealy and Moore versions
+module seq101 (
+ input wire clk,
+ input wire rst_n, // active-low asynchronous reset
+ input wire x, // serial input bit
+ output wire y_mealy,
+ output wire y_moore
+);
+ // ---------- MEALY (3 states): output = state AND input ----------
+ localparam M0 = 2'd0, M1 = 2'd1, M2 = 2'd2;
+ reg [1:0] ms, ms_next;
+ always @(posedge clk or negedge rst_n)
+ if (!rst_n) ms <= M0;
+ else ms <= ms_next;
+ always @(*) begin
+ ms_next = M0; // default value -> no accidental latch
+ case (ms)
+ M0: ms_next = x ? M1 : M0;
+ M1: ms_next = x ? M1 : M2;
+ M2: ms_next = x ? M1 : M0; // overlap: last '1' starts a new 101
+ default: ms_next = M0;
+ endcase
+ end
+ assign y_mealy = (ms == M2) & x;
+ // ---------- MOORE (4 states): output = state only ----------
+ localparam S0 = 2'd0, S1 = 2'd1, S2 = 2'd2, S3 = 2'd3;
+ reg [1:0] os, os_next;
+ always @(posedge clk or negedge rst_n)
+ if (!rst_n) os <= S0;
+ else os <= os_next;
+ always @(*) begin
+ os_next = S0;
+ case (os)
+ S0: os_next = x ? S1 : S0;
+ S1: os_next = x ? S1 : S2;
+ S2: os_next = x ? S3 : S0;
+ S3: os_next = x ? S1 : S2; // overlap: "1011" -> S1, "1010" -> S2
+ endcase
+ end
+ assign y_moore = (os == S3);
+endmodule
+
+TEST BENCH -
+`timescale 1ns/1ps
+module seq101_tb;
+ reg clk = 0, rst_n = 0, x = 0;
+ wire y_mealy, y_moore;
+ seq101 dut (.clk(clk), .rst_n(rst_n), .x(x), .y_mealy(y_mealy), .y_moore(y_moore));
+ always #5 clk = ~clk; // 10 ns period, rising edges at 5,15,25...
+ reg [11:0] stream = 12'b1_0_1_0_1_1_0_1_0_0_1_0; // bits are sent left to right
+ integer i;
+ initial begin
+ $dumpfile("ep2.vcd");
+ $dumpvars(0, seq101_tb);
+ #12 rst_n = 1;
+ for (i = 11; i >= 0; i = i - 1) begin
+ @(negedge clk); // change input away from the active edge
+ x = stream[i];
+ end
+ @(negedge clk) x = 0;
+ #30 $finish;
+ end
+endmodule
+
+COMMANDS TO ENTER IN THE TERMINAL -
+iverilog -o ep2.vvp seq101.v seq101_tb.v
+vvp ep2.vvp
+gtkwave ep2.vcd
+
+ARDUINO UNO R3 BENCH SKETCH -
+// Episode 2 bench: Mealy vs Moore "101" detector. One typed character = one clock tick.
+// Serial Monitor: 115200 baud, line ending = Newline. Type 0 or 1, press Enter.
+const uint8_t LED_MEALY = 8, LED_MOORE = 9;
+uint8_t mealyState = 0; // 0=S0 1=S1 2=S2
+uint8_t mooreState = 0; // 0=S0 1=S1 2=S2 3=S3
+unsigned int tickNo = 0;
+void setup() {
+ pinMode(LED_MEALY, OUTPUT);
+ pinMode(LED_MOORE, OUTPUT);
+ Serial.begin(115200);
+ Serial.println(F("Type 0 or 1 then Enter (1 character = 1 clock tick)"));
+ Serial.println(F("tick, x, mealyState, y_mealy, mooreState, y_moore"));
+}
+void loop() {
+ if (!Serial.available()) return;
+ char c = Serial.read();
+ if (c != '0' && c != '1') return; // ignore Enter / spaces
+ bool x = (c == '1');
+ // Outputs during this cycle (BEFORE the clock edge):
+ bool yMealy = (mealyState == 2) && x; // Mealy: state AND input
+ bool yMoore = (mooreState == 3); // Moore: state only
+ digitalWrite(LED_MEALY, yMealy);
+ digitalWrite(LED_MOORE, yMoore);
+ tickNo++;
+ Serial.print(tickNo); Serial.print(", ");
+ Serial.print(x); Serial.print(", S");
+ Serial.print(mealyState); Serial.print(", ");
+ Serial.print(yMealy); Serial.print(", S");
+ Serial.print(mooreState); Serial.print(", ");
+ Serial.println(yMoore);
+ // Clock edge: move to the next state
+ switch (mealyState) {
+ case 0: mealyState = x ? 1 : 0; break;
+ case 1: mealyState = x ? 1 : 2; break;
+ case 2: mealyState = x ? 1 : 0; break;
+ }
+ switch (mooreState) {
+ case 0: mooreState = x ? 1 : 0; break;
+ case 1: mooreState = x ? 1 : 2; break;
+ case 2: mooreState = x ? 3 : 0; break;
+ case 3: mooreState = x ? 1 : 2; break;
+ }
+}

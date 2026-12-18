@@ -1,0 +1,239 @@
+--------------------------------------------------------------------- SEASON 1 - EPISODE 4 ------------------------------------------------------------------------------
+---------------------------------------------------------VERILOG DESIGN ---------------------------------------------------------------------------------
+
+MODULE -
+`timescale 1ns/1ps
+// Episode 4: control FSM + small accumulate datapath (IDLE -> LOAD -> ACCUM -> DONE)
+module mini_mac (
+ input wire clk,
+ input wire rst_n,
+ input wire start,
+ input wire [3:0] din,
+ output reg [3:0] acc,
+ output reg carry, // carry-out of the LAST addition (4-bit overflow flag)
+ output wire zero,
+ output wire done,
+ output wire [1:0] state_o
+);
+ // ---------------- CONTROL PATH (FSM) ----------------
+ localparam IDLE = 2'd0, LOAD = 2'd1, ACCUM = 2'd2, DONE = 2'd3;
+ reg [1:0] state, next;
+ reg ld_r0, do_acc;
+ always @(posedge clk or negedge rst_n)
+ if (!rst_n) state <= IDLE;
+ else state <= next;
+ always @(*) begin
+ next = state; // defaults first -> no latches
+ ld_r0 = 1'b0;
+ do_acc = 1'b0;
+ case (state)
+ IDLE: if (start) next = LOAD;
+ LOAD: begin ld_r0 = 1'b1; next = ACCUM; end
+ ACCUM: begin do_acc = 1'b1; next = DONE; end
+ DONE: next = IDLE;
+ endcase
+ end
+ assign done = (state == DONE);
+ assign state_o = state;
+ // ---------------- DATAPATH (register + adder) ----------------
+ reg [3:0] r0;
+ always @(posedge clk or negedge rst_n)
+ if (!rst_n) begin
+ r0 <= 4'd0; acc <= 4'd0; carry <= 1'b0;
+ end else begin
+ if (ld_r0) r0 <= din;
+ if (do_acc) {carry, acc} <= acc + r0; // 5-bit result, top bit = carry
+ end
+ assign zero = (acc == 4'd0);
+endmodule
+
+TEST BENCH - 
+`timescale 1ns/1ps
+module mini_mac_tb;
+ reg clk = 0, rst_n = 0, start = 0;
+ reg [3:0] din = 0;
+ wire [3:0] acc; wire carry, zero, done; wire [1:0] state_o;
+ mini_mac dut (.clk(clk), .rst_n(rst_n), .start(start), .din(din),
+ .acc(acc), .carry(carry), .zero(zero), .done(done), .state_o(state_o));
+ always #5 clk = ~clk;
+ task add_value(input [3:0] v);
+ begin
+ @(negedge clk) begin din = v; start = 1; end
+ @(negedge clk) start = 0;
+ repeat (4) @(negedge clk); // LOAD, ACCUM, DONE, back to IDLE
+ end
+ endtask
+ initial begin
+ $dumpfile("ep5.vcd");
+ $dumpvars(0, mini_mac_tb);
+ #12 rst_n = 1;
+ add_value(4'd5); // acc = 5
+ add_value(4'd7); // acc = 12
+ add_value(4'd6); // 12+6 = 18 -> acc = 2, carry = 1 (overflow)
+ #20 $finish;
+ end
+ always @(posedge clk) if (state_o == 2'd2)
+ $display("t=%0t ACCUM acc=%0d", $time, acc);
+endmodule
+
+TERMINAL - 
+iverilog -o ep4.vvp mini_mac.v mini_mac_tb.v
+vvp ep4.vvp
+gtkwave ep4.vcd
+
+----------------------------------------------------------------ARDUINO UNO BENCH SKETCH ( WITH SG90 SERVO MOTOR ) -------------------------------------------------
+
+
+// Episode 4 bench: control FSM + accumulate datapath, stepped by the Enter key.
+// Serial Monitor: 115200 baud, Newline. Type 0-15 + Enter to START an add (tick 1),
+// then press Enter on empty lines for LOAD, ACCUM, DONE.
+#include <Servo.h>
+
+const uint8_t ACC_PINS[4] = {8, 9, 10, 11};
+const uint8_t CARRY_PIN = 12;
+
+Servo carryServo;
+
+enum State : uint8_t { IDLE, LOAD, ACCUM, DONE };
+const char* NAMES[] = {"IDLE", "LOAD", "ACCUM", "DONE"};
+
+State state = IDLE;
+uint8_t r0 = 0, acc = 0, dinHold = 0;
+bool    carry = false;
+unsigned int tickNo = 0;
+
+unsigned long lastServoMs = 0;
+bool servoSwingUp = false;
+
+void tick(bool start) {
+  bool ld_r0 = false, do_acc = false;
+  State next = state;
+  switch (state) {                                   // ---- CONTROL PATH ----
+    case IDLE:  if (start) next = LOAD;              break;
+    case LOAD:  ld_r0  = true; next = ACCUM;         break;
+    case ACCUM: do_acc = true; next = DONE;          break;
+    case DONE:  next = IDLE;                         break;
+  }
+  if (ld_r0) r0 = dinHold;                           // ---- DATAPATH ----
+  if (do_acc) {
+    uint8_t sum = acc + r0;
+    carry = (sum > 15);                              // 5th bit = overflow flag
+    acc   = sum & 0x0F;                              // keep 4 bits (wrap-around)
+  }
+  state = next;
+}
+
+void updateLeds() {
+  for (uint8_t i = 0; i < 4; i++) {
+    digitalWrite(ACC_PINS[i], (acc >> i) & 1);
+  }
+}
+
+void updateServo() {
+  if (!carry) {
+    carryServo.write(0);
+    servoSwingUp = false;
+    return;
+  }
+  // Keep waving continuously every 250 ms as long as carry == 1
+  if (millis() - lastServoMs >= 250) {
+    lastServoMs = millis();
+    servoSwingUp = !servoSwingUp;
+    carryServo.write(servoSwingUp ? 100 : 20);
+  }
+}
+
+void setup() {
+  for (uint8_t i = 0; i < 4; i++) pinMode(ACC_PINS[i], OUTPUT);
+  carryServo.attach(CARRY_PIN);
+  carryServo.write(0);
+
+  Serial.begin(115200);
+  Serial.println(F("Type a number 0-15 + Enter to start an add, then Enter 3 more times."));
+  Serial.println(F("tick, state_ran, r0, acc, carry, zero"));
+  updateLeds();
+}
+
+void loop() {
+  updateServo(); // Keeps servo waving smoothly while waiting for Enter
+
+  if (!Serial.available()) return;
+  String line = Serial.readStringUntil('\n');
+  line.trim();
+  bool start = false;
+  if (line.length() > 0) { dinHold = line.toInt() & 0x0F; start = true; }
+
+  State ran = state;
+  tick(start);
+  updateLeds();
+
+  tickNo++;
+  Serial.print(tickNo);        Serial.print(", ");
+  Serial.print(NAMES[ran]);    Serial.print(", ");
+  Serial.print(r0);            Serial.print(", ");
+  Serial.print(acc);           Serial.print(", ");
+  Serial.print(carry);         Serial.print(", ");
+  Serial.println(acc == 0);
+}
+
+--------------------------------------------------------------ARDUINO UNO BENCH SKETCH ( WITH PURPLE LED ) -------------------------------------------------------- 
+
+
+// Episode 4 bench: control FSM + accumulate datapath, stepped by the Enter key.
+// Serial Monitor: 115200 baud, Newline. Type a number 0-15 + Enter to START an add (that Enter is tick 1).
+// Press Enter on an empty line to give the following clock ticks (LOAD, ACCUM, DONE).
+const uint8_t ACC_PINS[4] = {8, 9, 10, 11};
+const uint8_t CARRY_PIN = 12;
+enum State : uint8_t { IDLE, LOAD, ACCUM, DONE };
+const char* NAMES[] = {"IDLE", "LOAD", "ACCUM", "DONE"};
+State state = IDLE;
+uint8_t r0 = 0, acc = 0, dinHold = 0;
+bool carry = false;
+unsigned int tickNo = 0;
+// One clock edge: control path decides, datapath obeys, then the state register updates.
+void tick(bool start) {
+ bool ld_r0 = false, do_acc = false;
+ State next = state;
+ switch (state) { // ---- CONTROL PATH ----
+ case IDLE: if (start) next = LOAD; break;
+ case LOAD: ld_r0 = true; next = ACCUM; break;
+ case ACCUM: do_acc = true; next = DONE; break;
+ case DONE: next = IDLE; break;
+ }
+ if (ld_r0) r0 = dinHold; // ---- DATAPATH ----
+ if (do_acc) {
+ uint8_t sum = acc + r0;
+ carry = (sum > 15); // 5th bit = overflow flag
+ acc = sum & 0x0F; // keep 4 bits (wrap-around)
+ }
+ state = next;
+}
+void showLeds() {
+ for (uint8_t i = 0; i < 4; i++) digitalWrite(ACC_PINS[i], (acc >> i) & 1);
+ digitalWrite(CARRY_PIN, carry);
+}
+void setup() {
+ for (uint8_t i = 0; i < 4; i++) pinMode(ACC_PINS[i], OUTPUT);
+ pinMode(CARRY_PIN, OUTPUT);
+ Serial.begin(115200);
+ Serial.println(F("Type a number 0-15 + Enter to start an add, then Enter 3 more times."));
+ Serial.println(F("tick, state_ran, r0, acc, carry, zero"));
+ showLeds();
+}
+void loop() {
+ if (!Serial.available()) return;
+ String line = Serial.readStringUntil('\n');
+ line.trim();
+ bool start = false;
+ if (line.length() > 0) { dinHold = line.toInt() & 0x0F; start = true; }
+ State ran = state;
+ tick(start);
+ showLeds();
+ tickNo++;
+ Serial.print(tickNo); Serial.print(", ");
+ Serial.print(NAMES[ran]); Serial.print(", ");
+ Serial.print(r0); Serial.print(", ");
+ Serial.print(acc); Serial.print(", ");
+ Serial.print(carry); Serial.print(", ");
+ Serial.println(acc == 0);
+}
